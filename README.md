@@ -21,6 +21,33 @@ Based on the extracted source code in this repository, the project demonstrates 
 * **Data-Driven Character Attributes (`CharacterData_SO.cs`, `CharacterStats.cs`):** Utilized `ScriptableObject` to decouple character stats (Health, Defence) from behavior scripts, allowing for easier balancing and memory-efficient data management.
 * **Coroutine Dialogue System (original project; not part of this extract):** Built an asynchronous UI framework utilizing C# Coroutines to read text files line-by-line, creating a dynamic typewriter effect for NPC interactions.
 
+## Stealth AI upgrade
+
+The enemy now follows an explicit **Guard/Patrol → Chase → Investigate → Return** loop. Once line of sight is lost, it goes to the last observed player location instead of knowing the hidden player's new position. There it searches for the configured `lookAtTime`, returns to its original home, and resumes guard or patrol. Reacquisition interrupts both investigation and return. A travel timeout handles unreachable targets/home positions without leaving the state machine stuck indefinitely.
+
+The existing `enemycontroller` component and serialized fields (`sightRadius`, `isGuard`, `lookAtTime`, `patrolRange`) remain. Add `EnemyAwareness.cs` alongside the upgraded controller when transferring these scripts into the original Unity project (keep both .meta files). In the Inspector:
+
+- Set `fieldOfView` (e.g. 120°) for directional perception, and `eyeHeight` relative to the enemy pivot.
+- Set `playerLayers` to include player colliders; set `occlusionLayers` to wall/terrain layers only, excluding the enemy and player. With the default 360°/empty occlusion mask the old proximity-detection setup still works, and investigation/return are active.
+- Adjust `travelTimeout` to bound an unreachable investigation or return, and `repathInterval` to control pursuit path update frequency.
+- Keep the player hierarchy tagged `Player`, a baked NavMesh, and any Animator's existing `Walk`, `Chase`, `Follow` bools. The controller selects reachable patrol points and scans once per update; normal collider scans use a reusable buffer, with a fallback when it is full.
+
+The real state machine is engine-independent C# and has a dependency-free test executable. From the source repository root, with the .NET 8 SDK:
+
+```sh
+dotnet run --project tools/awareness-tests/Awareness.Tests.csproj
+```
+
+This exercises the same decision code the Unity component uses, but does **not** exercise physics, NavMesh, animation, or scene assets. The `tools/` test harness belongs outside the original Unity Assets folder.
+
+Manual Play Mode checks for the original project:
+
+1. With a wall in `occlusionLayers`, hide the player behind it while inside the radius and cone; the enemy should not acquire an unseen player.
+2. Enter the sight cone, then move behind cover; the enemy should go to the last visible position, pause for `lookAtTime`, and return. Reappear during search/return to restart pursuit.
+3. Repeat with a guard and a patroller; guard stops at home and patrol picks a reachable waypoint. With a blocked destination it should leave the investigation/return state after its timeout.
+4. Confirm the existing Animator bools produce the intended movement/search animations. Check multiple player child colliders and a crowded detection region.
+5. Verify a narrow layer mask and the default proximity-compatible setup separately. Existing health logic may call the component's explicit `MarkDead()`; this upgrade does not wire it into a new combat system.
+
 ## Manual scene-transition regression checks (original Unity project)
 
 Use the original project to check these cases after integrating the C# changes:
