@@ -22,8 +22,11 @@ public class TransitionPoint : MonoBehaviour
     {
         if (Input.GetKeyDown(KeyCode.E)&& canTrans)
         {
-            SceneControllerW.Instance.TransitionToDestination(this);
-            //todoooo
+            var controller = SceneControllerW.Instance;
+            if (controller != null)
+                controller.TransitionToDestination(this);
+            else
+                Debug.LogWarning("No SceneControllerW is available for this transition.", this);
 
         }
         
